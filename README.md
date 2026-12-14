@@ -287,10 +287,11 @@ model-specific properties.
 | Sockets / plugs / switches (`PowerSwitch`, `Switch`, `LightSwitch`) | switch |
 | Smart aquarium `a191KWgv5BZ` | light, switches, pump speed, scenes, sensors |
 | Air fryer `a1MqVKrp9JA` | cooking switch, program, temperature/times, sensors |
+| Heater `a1SiH7M3puN` | climate: heat/off, target temperature 5–50 °C, presets Normal / ECO / Defrost |
 | Pet water fountain `a163VQp0e0e` | pump, mode, flow, water level, filter/cleaning days and intervals, alerts |
 | Pet feeder `a1xEttfYqF2` | last feeding, portions today, editable schedule, feeding events, alerts, switches, battery |
 
-**Mapped but less tested:** air conditioners, heaters, dehumidifiers,
+**Mapped but less tested:** air conditioners, other heaters, dehumidifiers,
 oil-filled radiators (climate: power and target temperature), kettles
 (water_heater), door/smoke sensors, other air fryers, fountains and feeders.
 
