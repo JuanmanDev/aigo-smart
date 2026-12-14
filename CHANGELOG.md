@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14
+
 ### Added
 
 - **Cat litter boxes** (category `CatLitter`, confirmed on the Aigosmart smart cat litter box `a10e9XKy2d2`). Home Assistant gets the clean mode (automatic, scheduled, soft stool), clean delay, do-not-disturb window, child lock, indicator light, voice language, and the clean schedule. **Clean now**, **Empty litter** and **Level litter** run the box; weight reset, levelling calibration, clearing the statistics and marking the litter as replaced are in the settings. Sensors cover status, faults, visits today, the last visit (time, duration, cat weight, waste weight), the last clean, when the litter was replaced and Wi-Fi signal. **Problem**, **Cleaning** and **Cat inside** are on/off alerts. A **Visit** event and a **Clean** event fire for each new record. The **Set clean schedule** action replaces the whole schedule. The repair issue for this device goes away on its own after updating.
