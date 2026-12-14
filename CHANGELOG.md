@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-14
+
 ### Fixed
 
 - Aigostar heater `a1SiH7M3puN` was shown as cooling, offered air-conditioner modes, and was sent a decimal target temperature, which the heater ignores ([#14](https://github.com/JuanmanDev/aigo-smart/issues/14)). Heaters and oil-filled radiators now use heat and off only. This model offers presets Normal, ECO and Defrost (`mode` 3 / 2 / 1) and a target of 5–50 °C in whole degrees, taken from the device TSL and pinned so it is right before the TSL loads. Other heaters pick up their temperature range and presets from their own TSL when it lists them. Dehumidifiers no longer offer cool, heat or fan-only. Thanks to [@almblau](https://github.com/almblau).
