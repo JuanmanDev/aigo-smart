@@ -150,6 +150,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async_register_set_properties(hass)
     from .feeding_plan import async_register as async_register_feeding_plan
     async_register_feeding_plan(hass)
+    from .clean_plan import async_register as async_register_clean_plan
+    async_register_clean_plan(hass)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

@@ -52,6 +52,16 @@ def is_pet_feeder_device(dev: dict, pk_catalog: dict[str, str] | None = None) ->
     )
 
 
+def is_cat_litter_device(dev: dict, pk_catalog: dict[str, str] | None = None) -> bool:
+    """Cat litter box (cloud "CatLitter", catalog "CatLitter")."""
+    product = " ".join((dev.get("productName") or "").split()).lower()
+    return (
+        _category(dev, pk_catalog) in ("catlitter", "catlitterbox")
+        or "cat litter" in product
+        or "猫砂盆" in (dev.get("productName") or "")
+    )
+
+
 def is_fan_device(dev: dict) -> bool:
     category = (dev.get("categoryKey") or "").strip().lower()
     product = (dev.get("productName") or "").strip().lower()

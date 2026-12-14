@@ -125,6 +125,20 @@
           "description": "List of meals: time (HH:MM), portions, and optionally enabled (default true)."
         }
       }
+    },
+    "set_clean_plan": {
+      "name": "Set clean schedule",
+      "description": "Replace a cat litter box's whole clean schedule (adds or removes times, like the app). An empty list clears it. To change one existing time, use its Clean entities instead.",
+      "fields": {
+        "device_id": {
+          "name": "Litter box",
+          "description": "The AigoSmart cat litter box."
+        },
+        "times": {
+          "name": "Times",
+          "description": "List of cleans: time (HH:MM) and optionally enabled (default true)."
+        }
+      }
     }
   }
 }

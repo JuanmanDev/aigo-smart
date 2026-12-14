@@ -1,10 +1,11 @@
-"""Time platform: pet feeder meal times (see pet.py)."""
+"""Time platform: pet feeder meal times and cat litter schedules."""
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .cat_litter import setup_cat_litter_platform
 from .const import DOMAIN
 from .pet import setup_pet_platform
 
@@ -16,3 +17,4 @@ async def async_setup_entry(
 ) -> None:
     state = hass.data[DOMAIN][entry.entry_id]
     setup_pet_platform(hass, entry, state, "time", async_add_entities)
+    setup_cat_litter_platform(hass, entry, state, "time", async_add_entities)

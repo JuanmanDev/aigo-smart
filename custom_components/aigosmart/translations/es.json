@@ -125,6 +125,20 @@
           "description": "Lista de comidas: hora (HH:MM), raciones y, opcionalmente, enabled (por defecto true)."
         }
       }
+    },
+    "set_clean_plan": {
+      "name": "Programar limpiezas",
+      "description": "Sustituye toda la programación de limpiezas de un arenero (añade o quita horas, como la app). Una lista vacía la borra. Para cambiar una hora existente, usa sus entidades Clean.",
+      "fields": {
+        "device_id": {
+          "name": "Arenero",
+          "description": "El arenero AigoSmart."
+        },
+        "times": {
+          "name": "Horas",
+          "description": "Lista de limpiezas: time (HH:MM) y, opcionalmente, enabled (por defecto true)."
+        }
+      }
     }
   }
 }

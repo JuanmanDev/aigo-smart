@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .airfryer import make_airfryer_entities
+from .cat_litter import setup_cat_litter_platform
 from .commander import get_commander
 from .const import (
     DOMAIN,
@@ -134,6 +135,7 @@ async def async_setup_entry(
 
     # Pet fountains / feeders (dynamic, like the air fryer)
     setup_pet_platform(hass, entry, state, "switch", async_add_entities)
+    setup_cat_litter_platform(hass, entry, state, "switch", async_add_entities)
 
 
 class AigoSmartSwitch(CoordinatorEntity, SwitchEntity):

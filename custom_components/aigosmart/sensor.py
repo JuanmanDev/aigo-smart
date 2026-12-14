@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .airfryer import make_airfryer_entities
+from .cat_litter import setup_cat_litter_platform
 from .const import AQUARIUM_ERROR_CODES, AQUARIUM_FEED_STATE, AQUARIUM_WATER_PUMP_STATUS, DOMAIN
 from .coordinator import EVENT_DEVICES_CHANGED, AigoDataUpdateCoordinator
 from .discovery import DeviceRegistry
@@ -109,6 +110,7 @@ async def async_setup_entry(
 
     # Pet fountains / feeders (dynamic, like the air fryer)
     setup_pet_platform(hass, entry, state, "sensor", async_add_entities)
+    setup_cat_litter_platform(hass, entry, state, "sensor", async_add_entities)
 
 
 class AigoSmartSensor(CoordinatorEntity, SensorEntity):
