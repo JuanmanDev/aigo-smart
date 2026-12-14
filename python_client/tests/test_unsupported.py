@@ -76,6 +76,7 @@ CAMERA = {"iotId": "c1", "productKey": "pkCam", "categoryKey": "Camera", "nickNa
 PLUG = {"iotId": "p1", "productKey": "pkPlug", "categoryKey": "Socket", "nickName": "Plug"}
 FOUNTAIN = {"iotId": "f1", "productKey": "a163VQp0e0e", "categoryKey": "petWaterFountain"}
 KETTLE = {"iotId": "k1", "productKey": "pkK", "categoryKey": "Kettle"}
+LITTER = {"iotId": "box", "productKey": "a10e9XKy2d2", "categoryKey": "CatLitter"}
 
 
 def _hass(*device_lists):
@@ -94,9 +95,9 @@ class TestUnsupportedIssues(unittest.TestCase):
         CALLS.clear()
 
     def test_supported_devices_get_no_issue(self):
-        for dev in (PLUG, FOUNTAIN, KETTLE):
+        for dev in (PLUG, FOUNTAIN, KETTLE, LITTER):
             self.assertFalse(unsupported.is_unsupported(dev, {}), dev)
-        unsupported.async_update_unsupported_issues(_hass([PLUG, FOUNTAIN, KETTLE]))
+        unsupported.async_update_unsupported_issues(_hass([PLUG, FOUNTAIN, KETTLE, LITTER]))
         self.assertEqual(_issue_ids(), [])
 
     def test_one_issue_per_product_key(self):

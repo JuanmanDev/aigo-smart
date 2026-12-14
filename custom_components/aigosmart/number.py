@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .airfryer import make_airfryer_entities
+from .cat_litter import setup_cat_litter_platform
 from .commander import get_commander
 from .const import DOMAIN, FANLIGHT_TIMER_MAX_MIN, PROP_FAN_TIMER
 from .coordinator import EVENT_DEVICES_CHANGED, AigoDataUpdateCoordinator
@@ -72,6 +73,7 @@ async def async_setup_entry(
 
     # Pet feeder manual-feed portions
     setup_pet_platform(hass, entry, state, "number", async_add_entities)
+    setup_cat_litter_platform(hass, entry, state, "number", async_add_entities)
 
 
 class AigoSmartFanTimer(CoordinatorEntity, NumberEntity):

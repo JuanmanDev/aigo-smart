@@ -59,3 +59,24 @@ set_feeding_plan:
       example: '[{"time": "07:30", "portions": 2}, {"time": "19:00", "portions": 3}]'
       selector:
         object:
+set_clean_plan:
+  name: Set clean schedule
+  description: >
+    Replace a cat litter box's whole clean schedule (adds or removes times, like
+    the app). An empty list clears it. To change one existing time, use its
+    Clean entities instead.
+  fields:
+    device_id:
+      name: Litter box
+      description: The AigoSmart cat litter box.
+      required: true
+      selector:
+        device:
+          integration: aigosmart
+    times:
+      name: Times
+      description: 'List of cleans: time (HH:MM) and optionally enabled (default true).'
+      required: true
+      example: '[{"time": "08:00"}, {"time": "20:30", "enabled": false}]'
+      selector:
+        object:

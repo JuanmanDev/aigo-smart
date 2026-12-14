@@ -290,12 +290,13 @@ model-specific properties.
 | Heater `a1SiH7M3puN` | climate: heat/off, target temperature 5–50 °C, presets Normal / ECO / Defrost |
 | Pet water fountain `a163VQp0e0e` | pump, mode, flow, water level, filter/cleaning days and intervals, alerts |
 | Pet feeder `a1xEttfYqF2` | last feeding, portions today, editable schedule, feeding events, alerts, switches, battery |
+| Cat litter box `a10e9XKy2d2` | clean mode, clean now / empty / level, delay, do-not-disturb, schedule, visits, weights, faults |
 
 **Mapped but less tested:** air conditioners, other heaters, dehumidifiers,
 oil-filled radiators (climate: power and target temperature), kettles
 (water_heater), door/smoke sensors, other air fryers, fountains and feeders.
 
-**Not supported yet:** cameras, robot vacuums, cat litter boxes, humidifiers,
+**Not supported yet:** cameras, robot vacuums, humidifiers,
 air purifiers, ovens, drying ovens and steam fryers. These are listed in the
 log as *not supported yet* at startup.
 

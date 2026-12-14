@@ -50,6 +50,8 @@ CATEGORY_PLATFORM = {
     # "Feeder".
     "petwaterfountain": "pet", "waterdispenser": "pet",
     "petfeeder": "pet", "feeder": "pet",
+    # cat litter boxes (cloud "CatLitter", catalog "CatLitter")
+    "catlitter": "catlitter", "catlitterbox": "catlitter",
 }
 
 # Heater-family also climate
