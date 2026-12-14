@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -17,6 +18,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .color_model import normalize_tsl
 from .commander import get_commander
 from .const import DOMAIN
 from .coordinator import EVENT_DEVICES_CHANGED, AigoDataUpdateCoordinator
@@ -29,8 +31,134 @@ PROP_TARGET_T = "targetTemperature"
 PROP_CURRENT_T = "CuTemperature"
 PROP_MODE = "mode"
 
+# Electric heaters and oil radiators heat while powered. Their `mode` property
+# is an operating preset (Normal / ECO / Defrost), not an HVAC mode.
+_HEATER_MARKERS = ("heater", "oil-filledradiator", "oilfilledradiator")
+
+# Display order when these names are present. Other TSL labels keep enum order.
+_PRESET_DISPLAY_ORDER = ("Normal", "ECO", "Defrost")
+
+# TSL enum text (Chinese, as shipped by the app) -> Home Assistant preset name.
+# ASCII labels that are not listed here are used as-is. Labels that name an
+# HVAC mode (cool / heat / fan) are not presets; see _presets_from_tsl.
+_PRESET_LABELS = {
+    "除霜": "Defrost",
+    "除霜模式": "Defrost",
+    "defrost": "Defrost",
+    "eco模式": "ECO",
+    "eco mode": "ECO",
+    "eco": "ECO",
+    "正常模式": "Normal",
+    "正常": "Normal",
+    "normal": "Normal",
+}
+_HVAC_LABELS = {
+    "cool", "heat", "heating", "fan", "dry", "auto",
+    "制冷", "制热", "送风", "除湿", "自动",
+}
+
+
+@dataclass(frozen=True)
+class _HeaterProfile:
+    """Temperature range and presets confirmed on a heater without its TSL."""
+
+    min_temp: float
+    max_temp: float
+    step: float
+    integer: bool
+    presets: dict[int, str]
+
+
+# Confirmed on a1SiH7M3puN (issue #14) from the device TSL: targetTemperature
+# is an int, 5–50 °C, step 1; mode 1/2/3 = Defrost/ECO/Normal. Pinned so the
+# controls are right even when /thing/tsl/get has not returned yet. Other
+# heaters pick the same fields up from their own TSL in async_added_to_hass.
+_KNOWN_HEATER_PROFILES = {
+    "a1SiH7M3puN": _HeaterProfile(
+        min_temp=5, max_temp=50, step=1, integer=True,
+        presets={1: "Defrost", 2: "ECO", 3: "Normal"},
+    ),
+}
+
 CLIMATE_CATEGORIES = ("airconditioner", "heater", "dehumidifier",
                       "oil-filledradiator", "petthermostat", "catbed")
+
+
+def _whole(number: float) -> int | float:
+    """Keep whole-number limits as ints, matching the historical attributes."""
+    if float(number).is_integer():
+        return int(number)
+    return float(number)
+
+
+def _preset_name(label: Any) -> str:
+    text = str(label).strip()
+    mapped = _PRESET_LABELS.get(text.lower()) or _PRESET_LABELS.get(text)
+    if mapped:
+        return mapped
+    if text.isascii() and text:
+        return text
+    return ""
+
+
+def _preset_modes_list(mapping: dict[int, str]) -> list[str]:
+    names: list[str] = []
+    for name in mapping.values():
+        if name not in names:
+            names.append(name)
+    preferred = [name for name in _PRESET_DISPLAY_ORDER if name in names]
+    return preferred + [name for name in names if name not in preferred]
+
+
+def _temp_spec_from_tsl(tsl: Any) -> tuple[int | float, int | float, int | float, bool] | None:
+    """min, max, step and 'send an int' for targetTemperature, or None."""
+    for prop in normalize_tsl(tsl).get("properties", []) or []:
+        if not isinstance(prop, dict) or prop.get("identifier") != PROP_TARGET_T:
+            continue
+        data_type = prop.get("dataType") or {}
+        specs = data_type.get("specs") or {}
+        if not isinstance(specs, dict):
+            return None
+        try:
+            minimum = float(specs["min"])
+            maximum = float(specs["max"])
+            step = float(specs.get("step") or 1)
+        except (KeyError, TypeError, ValueError):
+            return None
+        if maximum < minimum or step <= 0:
+            return None
+        return (
+            _whole(minimum), _whole(maximum), _whole(step),
+            str(data_type.get("type")) == "int",
+        )
+    return None
+
+
+def _presets_from_tsl(tsl: Any) -> dict[int, str]:
+    """mode enum -> preset name. Empty when the enum is missing or is HVAC."""
+    for prop in normalize_tsl(tsl).get("properties", []) or []:
+        if not isinstance(prop, dict) or prop.get("identifier") != PROP_MODE:
+            continue
+        data_type = prop.get("dataType") or {}
+        if data_type.get("type") not in ("enum", "bool"):
+            return {}
+        specs = data_type.get("specs")
+        if not isinstance(specs, dict) or not specs:
+            return {}
+        labels = [str(label).strip() for label in specs.values()]
+        if any(label.lower() in _HVAC_LABELS or label in _HVAC_LABELS for label in labels):
+            return {}
+        mapping: dict[int, str] = {}
+        for key, label in specs.items():
+            try:
+                value = int(key)
+            except (TypeError, ValueError):
+                continue
+            name = _preset_name(label)
+            if name and name not in mapping.values():
+                mapping[value] = name
+        return dict(sorted(mapping.items()))
+    return {}
 
 
 async def async_setup_entry(
@@ -91,7 +219,21 @@ class AigoSmartClimate(CoordinatorEntity, ClimateEntity):
         self._iot_id = dev.get("iotId", "")
         self._attr_unique_id = self._iot_id
         category = (dev.get("categoryKey") or "").lower()
-        self._is_dehumidifier = any(c in category for c in ("dehumidifier",))
+        self._is_dehumidifier = "dehumidifier" in category
+        self._is_heater = any(marker in category for marker in _HEATER_MARKERS)
+        self._temp_is_int = False
+        self._mode_to_preset: dict[int, str] = {}
+        self._preset_to_mode: dict[str, int] = {}
+        if self._is_heater:
+            # Heaters only heat. Integer degrees: the confirmed heater rejects
+            # a float targetTemperature, and an int is valid for the others.
+            self._attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
+            self._temp_is_int = True
+            profile = _KNOWN_HEATER_PROFILES.get(dev.get("productKey", ""))
+            if profile is not None:
+                self._apply_profile(profile)
+        elif self._is_dehumidifier:
+            self._attr_hvac_modes = [HVACMode.OFF, HVACMode.DRY]
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._iot_id)},
             name=dev.get("nickName") or dev.get("deviceName") or "Aigo climate",
@@ -101,9 +243,61 @@ class AigoSmartClimate(CoordinatorEntity, ClimateEntity):
         self._hvac_mode = HVACMode.OFF
         self._current_temp = None
         self._target_temp = 24
+        self._preset_mode: str | None = None
         self._available = coordinator.is_device_online(self._iot_id)
         self._commander = get_commander(state, self._iot_id) if state else None
         self._apply(coordinator.props.get(self._iot_id, {}))
+
+    def _apply_profile(self, profile: _HeaterProfile) -> None:
+        self._attr_min_temp = _whole(profile.min_temp)
+        self._attr_max_temp = _whole(profile.max_temp)
+        self._attr_target_temperature_step = _whole(profile.step)
+        self._temp_is_int = profile.integer
+        self._set_presets(profile.presets)
+
+    def _set_presets(self, mapping: dict[int, str]) -> None:
+        self._mode_to_preset = dict(mapping)
+        self._preset_to_mode = {name: value for value, name in mapping.items()}
+        self._attr_preset_modes = _preset_modes_list(mapping)
+        self._attr_supported_features = (
+            ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.PRESET_MODE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+        )
+
+    def _apply_tsl(self, tsl: Any) -> bool:
+        """Take temperature limits and heater presets from the device TSL."""
+        changed = False
+        spec = _temp_spec_from_tsl(tsl)
+        if spec is not None:
+            minimum, maximum, step, is_int = spec
+            if (self._attr_min_temp, self._attr_max_temp,
+                    self._attr_target_temperature_step, self._temp_is_int) != (
+                    minimum, maximum, step, is_int):
+                self._attr_min_temp = minimum
+                self._attr_max_temp = maximum
+                self._attr_target_temperature_step = step
+                self._temp_is_int = is_int
+                changed = True
+        if self._is_heater:
+            presets = _presets_from_tsl(tsl)
+            if presets and presets != self._mode_to_preset:
+                self._set_presets(presets)
+                changed = True
+        return changed
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        product_key = self._dev.get("productKey", "")
+        if not product_key:
+            return
+        # Same path as the lights: the TSL used to be fetched only when
+        # someone downloaded diagnostics, so limits stayed at the AC default.
+        tsl = await self._coordinator.async_get_tsl(product_key, self._iot_id)
+        if tsl and self._apply_tsl(tsl):
+            self._apply(self._coordinator.props.get(self._iot_id, {}))
+            self.async_write_ha_state()
 
     @property
     def available(self) -> bool:
@@ -121,6 +315,10 @@ class AigoSmartClimate(CoordinatorEntity, ClimateEntity):
     @property
     def hvac_mode(self):
         return self._hvac_mode
+
+    @property
+    def preset_mode(self) -> str | None:
+        return self._preset_mode
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -147,53 +345,90 @@ class AigoSmartClimate(CoordinatorEntity, ClimateEntity):
                     "AigoSmart: non-numeric property value for %s",
                     self._iot_id,
                 )
+        if self._mode_to_preset and PROP_MODE in props:
+            try:
+                self._preset_mode = self._mode_to_preset.get(int(props[PROP_MODE]))
+            except (TypeError, ValueError):
+                _LOGGER.debug(
+                    "AigoSmart: non-numeric property value for %s",
+                    self._iot_id,
+                )
         if PROP_POWER in props:
-            if int(props[PROP_POWER]) == 0:
+            try:
+                powered = int(props[PROP_POWER]) != 0
+            except (TypeError, ValueError):
+                _LOGGER.debug(
+                    "AigoSmart: non-numeric property value for %s",
+                    self._iot_id,
+                )
+                return
+            if not powered:
                 self._hvac_mode = HVACMode.OFF
+            elif self._is_heater:
+                self._hvac_mode = HVACMode.HEAT
             elif self._is_dehumidifier:
                 self._hvac_mode = HVACMode.DRY
             else:
                 self._hvac_mode = HVACMode.COOL
 
-    async def async_set_temperature(self, **kwargs: Any) -> None:
-        items = {}
-        if ATTR_TEMPERATURE in kwargs:
-            items[PROP_TARGET_T] = kwargs[ATTR_TEMPERATURE]
-        if items:
-            self.async_write_ha_state()
-            if self._commander is not None:
-                await self._commander.async_send(items)
-            else:
-                try:
-                    await self.hass.async_add_executor_job(
-                        self._coordinator.client.set_properties,
-                        self._iot_id, items,
-                    )
-                except Exception as exc:
-                    _LOGGER.warning("AigoSmart set_temperature failed for %s: %s",
-                                    self._iot_id, exc)
+    def _encode_temperature(self, value: Any) -> int | float:
+        number = float(value)
+        number = min(float(self._attr_max_temp), max(float(self._attr_min_temp), number))
+        if self._temp_is_int:
+            return int(round(number))
+        if number == float(value):
+            return value
+        return number
 
-    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        power = 0 if hvac_mode == HVACMode.OFF else 1
-        self._hvac_mode = hvac_mode
+    async def _async_write(self, items: dict, action: str) -> None:
         self.async_write_ha_state()
         if self._commander is not None:
-            await self._commander.async_send({PROP_POWER: power})
-        else:
-            try:
-                await self.hass.async_add_executor_job(
-                    self._coordinator.client.set_properties,
-                    self._iot_id, {PROP_POWER: power},
-                )
-            except Exception as exc:
-                _LOGGER.warning("AigoSmart set_hvac_mode failed for %s: %s",
-                                self._iot_id, exc)
+            await self._commander.async_send(items)
+            return
+        try:
+            await self.hass.async_add_executor_job(
+                self._coordinator.client.set_properties,
+                self._iot_id, items,
+            )
+        except Exception as exc:
+            _LOGGER.warning("AigoSmart %s failed for %s: %s",
+                            action, self._iot_id, exc)
+            if action == "set_hvac_mode":
                 self._coordinator.mark_device_offline(self._iot_id)
 
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        if ATTR_TEMPERATURE not in kwargs:
+            return
+        encoded = self._encode_temperature(kwargs[ATTR_TEMPERATURE])
+        self._target_temp = float(encoded)
+        await self._async_write({PROP_TARGET_T: encoded}, "set_temperature")
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        if hvac_mode != HVACMode.OFF:
+            if self._is_heater:
+                hvac_mode = HVACMode.HEAT
+            elif self._is_dehumidifier:
+                hvac_mode = HVACMode.DRY
+        self._hvac_mode = hvac_mode
+        power = 0 if hvac_mode == HVACMode.OFF else 1
+        await self._async_write({PROP_POWER: power}, "set_hvac_mode")
+
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        if preset_mode not in self._preset_to_mode:
+            return
+        self._preset_mode = preset_mode
+        await self._async_write(
+            {PROP_MODE: self._preset_to_mode[preset_mode]}, "set_preset_mode")
+
     async def async_turn_on(self) -> None:
-        """Power on in the device's working mode (DRY for dehumidifiers)."""
-        await self.async_set_hvac_mode(
-            HVACMode.DRY if self._is_dehumidifier else HVACMode.COOL)
+        """Power on in the device's working mode (HEAT / DRY / COOL)."""
+        if self._is_heater:
+            mode = HVACMode.HEAT
+        elif self._is_dehumidifier:
+            mode = HVACMode.DRY
+        else:
+            mode = HVACMode.COOL
+        await self.async_set_hvac_mode(mode)
 
     async def async_turn_off(self) -> None:
         await self.async_set_hvac_mode(HVACMode.OFF)
