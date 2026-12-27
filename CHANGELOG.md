@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The add-device Wi-Fi password field was a plain text input. It now uses a password field, like the account password.
+
 ## [0.11.0] - 2026-12-14
 
 ### Added

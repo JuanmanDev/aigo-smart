@@ -67,7 +67,7 @@ STEP_REAUTH_SCHEMA = vol.Schema({
 
 STEP_WIFI_SCHEMA = vol.Schema({
     vol.Required(CONF_SSID): str,
-    vol.Required(CONF_WIFI_PASSWORD): str,
+    vol.Required(CONF_WIFI_PASSWORD): _PASSWORD_SELECTOR,
 })
 
 BREEZE_SERVICE = "0000feb3-0000-1000-8000-00805f9b34fb"
